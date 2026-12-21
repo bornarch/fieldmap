@@ -12,7 +12,7 @@
 /* claude.ai 배포용 지도를 옮긴 현장용 지도: GPS 내 위치 + 구글시트 동기화 */
 :root{
   --bg:#f4f5f2; --panel:#ffffff; --ink:#1d2421; --muted:#68716c; --line:#dfe3dd;
-  --bldg:#cfd4cc; --viol:#b3abc2; --unc:#6d93bf; --gA:#d62418; --gB:#f07a10; --gC:#f2c400; --focus:#1f5f8b; --sel:#1f5f8b; --done:#14803c;
+  --bldg:#cfd4cc; --viol:#b3abc2; --unc:#1e50c8; --gA:#d62418; --gB:#f07a10; --gC:#f2c400; --focus:#1f5f8b; --sel:#1f5f8b; --done:#14803c;
   --road:#4f5a63; --roadbg:#e4e0d3; --me:#1a73e8;
   --font-display:"IBM Plex Sans KR","Noto Sans KR",system-ui,sans-serif;
   --font-body:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;
@@ -21,7 +21,7 @@
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#141816; --panel:#1c211f; --ink:#e7ebe7; --muted:#9aa39e; --line:#2e3532;
-    --bldg:#3a423e; --viol:#6b6480; --unc:#5f86b3; --gA:#ff5a48; --gB:#ff9a3c; --gC:#ffd84a; --focus:#7cb8e2; --sel:#7cb8e2; --done:#3fcf72;
+    --bldg:#3a423e; --viol:#6b6480; --unc:#2f7bff; --gA:#ff5a48; --gB:#ff9a3c; --gC:#ffd84a; --focus:#7cb8e2; --sel:#7cb8e2; --done:#3fcf72;
     --road:#a3adb5; --roadbg:#262d2a; --me:#5aa2ff;
     color-scheme:dark;
   }
@@ -250,7 +250,13 @@ let C=[], CS_SORT=[], byKey=new Map(), candByB=new Map(), candVer='';
 const SYM={'○':'거주','△':'애매','✕':'비거주'};
 const catOf=c=>c.L?({A:5,B:4,C:3}[c.L.g]||2):2;
 const gvar=c=>c.L?'--g'+c.L.g:'--unc';
+// 시트에서 받은 후보를 이 휴대폰에 저장해 두고, 다음에 열 때 바로 보여 줌 (시트가 바뀌었을 때만 새로 받음)
+const IDB={db:null,open(){return new Promise(res=>{try{const q=indexedDB.open('fieldmap',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{this.db=q.result;res(this.db);};q.onerror=()=>res(null);}catch(e){res(null);}});},
+  async get(k){const db=this.db||await this.open();if(!db)return null;return new Promise(res=>{try{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null);}catch(e){res(null);}});},
+  async put(k,v){const db=this.db||await this.open();if(!db)return;try{db.transaction('kv','readwrite').objectStore('kv').put(v,k);}catch(e){}}};
+function unpack(x){if(Array.isArray(x))return x;if(!x||!x.h)return [];const h=x.h;return x.r.map(a=>{const o={};for(let j=0;j<h.length;j++){if(a[j]!==''&&a[j]!==null)o[h[j]]=a[j];}return o;});}
 function setCands(rows){
+  rows=unpack(rows);
   C=rows.filter(r=>r.b>=0&&r.b<N).map(r=>{const g=String(r.g||'').trim().toUpperCase();const L=(g==='A'||g==='B'||g==='C')?{g,sc:r.sc,rk:r.rk,grk:r.grk,sym:String(r.sym||''),rh:r.rh?String(r.rh):'',yr:r.yr,va:r.va,vn:r.vn?String(r.vn):'',flag:String(r.flag||''),det:String(r.det||''),doc:r.doc?String(r.doc):''}:null;
     return {key:String(r.key),b:+r.b,addr:String(r.addr||''),name:r.name?String(r.name):'',type:String(r.type||''),tier:String(r.tier||''),date:r.date?String(r.date):'',area:r.area===undefined||r.area===''?null:+r.area,fl:r.fl===undefined||r.fl===''?null:+r.fl,L,dong:BD[+r.b]};});
   byKey=new Map(C.map(c=>[c.key,c])); candByB=new Map(C.map(c=>[c.b,c]));
@@ -291,11 +297,11 @@ async function sync(){
   if(!API){setSync(false);return;}
   if(!PW){askGate();return;}
   try{
-    const r=await fetch(API+'?pw='+encodeURIComponent(PW)+'&cv='+encodeURIComponent(candVer)+'&t='+Date.now());
+    const r=await fetch(API+'?f=2&pw='+encodeURIComponent(PW)+'&cv='+encodeURIComponent(candVer)+'&t='+Date.now());
     const j=await r.json();
-    if(!j.ok){if(j.error==='pw'){PW='';store.set('fieldmap-pw','');askGate('비밀번호가 맞지 않습니다.');return;}throw new Error(j.error);}
-    SH=j.dist||{};
-    if(j.cands){candVer=j.cv;setCands(j.cands);}else refreshDist();
+    if(!j.ok){if(j.error==='pw'){PW='';store.set('fieldmap-pw','');IDB.put('cands',null);askGate('비밀번호가 맞지 않습니다.');return;}throw new Error(j.error);}
+    SH=j.dist||{};IDB.put('dist',SH);
+    if(j.cands){candVer=j.cv;setCands(j.cands);IDB.put('cands',{cv:j.cv,c:j.cands});}else refreshDist();
     setSync(true);
   }catch(e){setSync(false);}
   syncTimer=setTimeout(sync,60000);
@@ -500,6 +506,7 @@ new ResizeObserver(resize).observe(cv);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readCols();makeTint();clearRaster();draw();});
 {const r=cv.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(window.devicePixelRatio||1,2.5);}
 setCands([]);
+if(PW){const d0=await IDB.get('dist');if(d0)SH=d0;const cached=await IDB.get('cands');if(cached&&cached.c&&!candVer){candVer=cached.cv;setCands(cached.c);}}
 let g0=+store.get('fieldmap-gu','1');if(!(MAN.gus[g0]&&MAN.gus[g0].on))g0=MAN.order.find(g=>MAN.gus[g].on);
 setGu(g0);
 sync();
